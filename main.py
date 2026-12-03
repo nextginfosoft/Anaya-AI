@@ -193,14 +193,33 @@ def synthesize_edge(text, path):
 
     asyncio.run(run())
 
+# If the online voice keeps failing (the service changed its rules, or there is no internet), stop trying for a while
+# instead of failing on every sentence: each failed attempt costs about a second and fills the log.
+EDGE_FAILURES_BEFORE_PAUSE = 2
+EDGE_PAUSE_SECONDS = 600
+_edge_health = {"failures": 0, "paused_until": 0.0}
+
+def _edge_failed(error):
+    _edge_health["failures"] += 1
+    print("Neural voice unavailable, using the Windows voice:", error)
+    if _edge_health["failures"] >= EDGE_FAILURES_BEFORE_PAUSE:
+        _edge_health["failures"] = 0
+        _edge_health["paused_until"] = time.time() + EDGE_PAUSE_SECONDS
+        print(f"Neural voice failed repeatedly; using the Windows voice for {EDGE_PAUSE_SECONDS // 60} minutes. "
+              "If the error mentions 403, update the library: pip install -U edge-tts")
+
 def _speak_edge(text):
     """Speak with the neural voice. Returns True/False for interrupted, or None if it couldn't (offline etc.)."""
     import tempfile
+    if time.time() < _edge_health["paused_until"]:
+        return None
     path = os.path.join(tempfile.gettempdir(), f"anaya_tts_{os.getpid()}_{threading.get_ident()}.mp3")
     try:
         synthesize_edge(text, path)
         if not os.path.exists(path) or os.path.getsize(path) == 0:
+            _edge_failed("the service returned no audio")
             return None
+        _edge_health["failures"] = 0
         _mci("close anaya_tts")
         _mci(f'open "{path}" type mpegvideo alias anaya_tts')
         _mci("play anaya_tts")
@@ -215,7 +234,7 @@ def _speak_edge(text):
             time.sleep(0.05)
         return interrupted
     except Exception as e:
-        print("Neural voice unavailable, using the Windows voice:", e)
+        _edge_failed(e)
         return None
     finally:
         _mci("close anaya_tts")

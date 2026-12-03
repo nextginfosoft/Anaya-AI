@@ -74,3 +74,70 @@ def test_hindi_text_picks_the_hindi_voice(monkeypatch):
         if os.path.exists(path):
             os.remove(path)
     assert picked == [main.EDGE_VOICE_EN, main.EDGE_VOICE_HI]
+
+
+# ---------------- neural voice health: stop hammering a failing service ----------------
+class TestNeuralVoiceHealth:
+    @pytest.fixture(autouse=True)
+    def setup(self, monkeypatch):
+        monkeypatch.setitem(main._edge_health, "failures", 0)
+        monkeypatch.setitem(main._edge_health, "paused_until", 0.0)
+        self.attempts = []
+
+        def failing(text, path):
+            self.attempts.append(text)
+            raise RuntimeError("403, message='Invalid response status'")
+
+        monkeypatch.setattr(main, "synthesize_edge", failing)
+        monkeypatch.setattr(main, "_mci", lambda command: "")
+
+    def test_one_failure_does_not_pause(self):
+        assert main._speak_edge("a") is None
+        assert main._edge_health["paused_until"] == 0.0
+
+    def test_repeated_failures_pause_it_and_say_how_to_fix(self, capsys):
+        import time
+        main._speak_edge("a")
+        main._speak_edge("b")
+        assert main._edge_health["paused_until"] > time.time()
+        assert "pip install -U edge-tts" in capsys.readouterr().out
+
+    def test_while_paused_the_network_is_not_tried(self):
+        main._speak_edge("a")
+        main._speak_edge("b")
+        tried = len(self.attempts)
+        assert main._speak_edge("c") is None
+        assert len(self.attempts) == tried
+
+    def test_it_retries_after_the_pause_ends(self, monkeypatch):
+        import time
+        main._speak_edge("a")
+        main._speak_edge("b")
+        monkeypatch.setitem(main._edge_health, "paused_until", time.time() - 1)
+        main._speak_edge("c")
+        assert self.attempts[-1] == "c"
+
+    def test_success_clears_earlier_failures(self, monkeypatch):
+        main._speak_edge("a")                                         # one failure so far
+
+        def works(text, path):
+            open(path, "wb").write(b"fake mp3")
+
+        monkeypatch.setattr(main, "synthesize_edge", works)
+        monkeypatch.setattr(main, "_mci", lambda command: "stopped")  # playback ends immediately
+        assert main._speak_edge("b") is False                         # spoken, not interrupted
+        assert main._edge_health["failures"] == 0
+
+    def test_empty_audio_counts_as_a_failure(self, monkeypatch):
+        monkeypatch.setattr(main, "synthesize_edge", lambda text, path: open(path, "wb").close())
+        assert main._speak_edge("a") is None
+        assert main._edge_health["failures"] == 1
+
+    def test_speech_still_comes_out_while_paused(self, monkeypatch):
+        spoken = []
+        monkeypatch.setattr(main, "TTS_ENGINE", "edge")
+        monkeypatch.setattr(main, "_speak_system", lambda text: spoken.append(text) or False)
+        main._speak_edge("a")
+        main._speak_edge("b")
+        main.speak("hello")                                           # paused: goes straight to the Windows voice
+        assert spoken == ["hello"]

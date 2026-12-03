@@ -144,6 +144,7 @@ All settings, `apps.json` and the files Anaya creates are explained in [docs/CON
 | "The AI is not running" | Start Ollama, then check `ollama list` shows your model. |
 | "The AI model ... is not installed" | Run `ollama pull llama3.2:3b`. |
 | She answers twice | Only one copy should run. A second launch exits by itself; check Task Manager for stray `python` processes. |
+| Her voice sounds robotic, or the log says "Neural voice unavailable ... 403" | The online voice service changed its rules and the library is out of date. Run `pip install -U edge-tts` and restart Anaya. Until then she uses the offline Windows voice (and after two failures in a row she stops retrying for 10 minutes). |
 | First start is slow | The Whisper model is downloading (about 150 MB). It only happens once. |
 | Where are the logs? | `anaya.log` in the project folder when started at sign-in (it is rotated at 1 MB). |
 

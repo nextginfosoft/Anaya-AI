@@ -9,4 +9,4 @@ keyboard
 mouse
 pyperclip
 faster-whisper
-edge-tts
+edge-tts>=7.4

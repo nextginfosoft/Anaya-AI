@@ -8,6 +8,7 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 - The default talk key is now **hold Space** (a quick tap still types a space) plus F9, instead of Right Ctrl. Space only acts as the talk key after a pause in typing and with no modifier held, so normal typing is never disturbed. Set `ANAYA_PTT_KEY=right ctrl,f9` to go back; `ANAYA_SPACE_HOLD` changes the hold time.
 
 ### Fixed
+- **The neural voice stopped working** (Microsoft's speech service returned 403 to older `edge-tts` versions), so every reply fell back to the robotic Windows voice. `requirements.txt` now needs `edge-tts>=7.4`. If the neural voice fails twice in a row, Anaya now uses the Windows voice for 10 minutes instead of retrying on every sentence, and the log says how to fix it.
 - Rejected-audio files could overwrite each other on coarse clocks, and were pruned in the wrong order around midnight.
 
 ## [1.2.0] - 2026-10-04 - Anaya AI
